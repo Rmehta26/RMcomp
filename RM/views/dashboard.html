@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Financial Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+
+  <style>
+    :root { --brand:#2b7a78; --bg:#f4f6f9; --card:#fff; --muted:#666; }
+    body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: var(--bg); color: #333; }
+    header { background: linear-gradient(135deg, #2c3e50, #4ca1af); color: #fff; padding: 20px; text-align: center; font-size: 24px; font-weight: 600; }
+    .toolbar { display: flex; gap: 10px; justify-content: center; padding: 12px; background: #e9eef3; flex-wrap: wrap; }
+    .toolbar button { border: 0; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .btn-primary { background: var(--brand); color: #fff; }
+    .btn-ghost { background: #fff; color: var(--brand); border: 1px solid #c6d4dc; }
+    .container { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; padding: 20px; }
+    .card { background: var(--card); padding: 20px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+    .card h2 { margin-top: 0; font-size: 18px; color: var(--brand); }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 14px; }
+    .chart-container { width: 100%; height: 250px; }
+    ul { padding-left: 18px; }
+    .footer { text-align: center; padding: 15px; background: linear-gradient(135deg, #2c3e50, #4ca1af); color: white; margin-top: 20px; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .error { color: #b00020; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px 16px; }
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+    .kv label { font-weight: 600; display: flex; gap: 8px; align-items: center; }
+    .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid #d7e2e8; color: #42606d; background: #f7fafc; }
+    .section-title { font-weight: 600; font-size: 14px; color: #1f3945; margin: 16px 0 6px; }
+    /* Wider “full info” grid on desktop */
+    #fullInfoGrid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px 16px; }
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; }
+      #fullInfoGrid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>Financial Dashboard</header>
+
+  <div class="toolbar">
+    <button id="rerunBtn" class="btn-primary">🔁 Re-run AI Analysis</button>
+
+    <button id="pdfBtn" class="btn-ghost">🧾 Download PDF</button>
+    
+  </div>
+
+  <div class="container" id="dashboardRoot">
+    <!-- All Entered Information (FULL LIST like the form) -->
+    <div class="card" id="cardAllInputs" style="grid-column: span 3;">
+      <h2>All Entered Information</h2>
+      <div id="fullInfoGrid">
+        <!-- Filled by JS using the same labels/order as your form -->
+      </div>
+
+    </div>
+
+    <!-- Quick User Info (compact) -->
+    <div class="card">
+      <h2>User Information</h2>
+      <div class="metrics" id="userInfo">Loading...</div>
+     
+    </div>
+
+    <!-- Financial Health -->
+    <div class="card" id="cardHealth">
+      <h2>Financial Health</h2>
+      <div id="financialHealth">Analyzing...</div>
+    </div>
+
+    <!-- Recommendations -->
+    <div class="card" id="cardRecs">
+      <h2>Recommendations</h2>
+      <div id="recommendations">Waiting for insights...</div>
+    </div>
+
+    <!-- Expenses Chart -->
+    <div class="card" id="cardChart" style="grid-column: span 3;">
+      <h2>Monthly Expenses Breakdown</h2>
+      <canvas id="expensesChart" class="chart-container"></canvas>
+     
+    </div>
+  </div>
+
+  <div class="footer">© 2025 Digital janam Patri</div>
+
+  <!-- Libs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <script>
+    // --- Config ---
+    const OLLAMA_URL = "http://localhost:11434/api/generate";
+    const OLLAMA_MODEL = "llama3.2";
+    const STORAGE_KEYS = { inputs: "inputs", outputs: "outputs" };
+
+    const expenseKeys = [
+      "rent_mortgage", "utilities", "insurance", "car_payment",
+      "debt_payments", "groceries", "clothes", "phone",
+      "subscriptions", "miscellaneous", "vacations", "gifts",
+      "emergency_fund", "dining_out", "movies", "other"
+    ];
+    const expenseLabels = [
+      "Rent/Mortgage","Utilities","Insurance","Car Payment",
+      "Debt Payments","Groceries","Clothes","Phone",
+      "Subscriptions","Miscellaneous","Vacations","Gifts",
+      "Emergency Fund","Dining Out","Movies","Other"
+    ];
+
+    // Map of labels/icons → keys (same order and wording as your form)
+    const INPUT_FIELD_MAP = [
+      { key: "age", label: "Age", icon: "fa-user" },
+      { key: "occupation", label: "Occupation", icon: "fa-briefcase" },
+      { key: "assets", label: "Assets", icon: "fa-building-columns", money: true },
+      { key: "investments", label: "Investments", icon: "fa-chart-line", money: true },
+      { key: "savings", label: "Savings", icon: "fa-piggy-bank", money: true },
+      { key: "debt", label: "Debt", icon: "fa-money-bill-wave", money: true },
+      { key: "gross_monthly_income", label: "Gross Income", icon: "fa-coins", money: true },
+      { key: "net_monthly_income", label: "Net Income", icon: "fa-wallet", money: true },
+      { key: "rent_mortgage", label: "Rent/Mortgage", icon: "fa-home", money: true },
+      { key: "utilities", label: "Utilities", icon: "fa-bolt", money: true },
+      { key: "insurance", label: "Insurance", icon: "fa-shield-alt", money: true },
+      { key: "car_payment", label: "Car Payment", icon: "fa-car", money: true },
+      { key: "debt_payments", label: "Debt Payments", icon: "fa-credit-card", money: true },
+      { key: "groceries", label: "Groceries", icon: "fa-shopping-cart", money: true },
+      { key: "clothes", label: "Clothes", icon: "fa-shirt", money: true }, // alt to fa-tshirt
+      { key: "phone", label: "Phone", icon: "fa-phone", money: true },
+      { key: "subscriptions", label: "Subscriptions", icon: "fa-tv", money: true },
+      { key: "miscellaneous", label: "Miscellaneous", icon: "fa-ellipsis-h", money: true },
+      { key: "vacations", label: "Vacations", icon: "fa-umbrella-beach", money: true },
+      { key: "gifts", label: "Gifts", icon: "fa-gift", money: true },
+      { key: "emergency_fund", label: "Emergency Fund", icon: "fa-briefcase-medical", money: true },
+      { key: "dining_out", label: "Dining Out", icon: "fa-utensils", money: true },
+      { key: "movies", label: "Movies", icon: "fa-film", money: true },
+      { key: "other", label: "Other", icon: "fa-question-circle", money: true },
+    ];
+
+    // --- Helpers ---
+    function safeGetLocal(key) { try { return localStorage.getItem(key); } catch { return null; } }
+    function safeSetLocal(key, val) { try { localStorage.setItem(key, val); return true; } catch { return false; } }
+    function formatINR(n) { if (n === null || n === undefined || n === "") return "-"; const num = Number(n); return isNaN(num) ? n : "₹" + num.toLocaleString("en-IN"); }
+
+    async function generatePrompt(inputs) {
+      const formatted = Object.entries(inputs)
+        .map(([key, value]) => `${key.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase())} = ${value}`)
+        .join("\n");
+
+      return `Analyze the following financial data and provide the output only in the JSON format given below.
+
+1. Predict the financial age based on the given data.
+2. Assess the financial health (e.g., Strong, Moderate, Weak).
+3. Analyze financial risk, including:
+   - Debt-to-income ratio
+   - Savings-to-expense ratio
+   - Investment-to-asset ratio
+   - Overall risk level (Low, Moderate, High)
+4. Suggest timely recommendations for:
+   - Investments
+   - Insurance
+   - Financial planning
+
+Provide only the final JSON as output.
+
+Financial Data:
+${formatted}
+
+Output JSON format:
+{
+  "inputs": { /* original values */ },
+  "outputs": {
+    "financial_age_prediction": null,
+    "financial_health": "",
+    "risk_analysis": {
+      "debt_to_income_ratio": null,
+      "savings_to_expense_ratio": null,
+      "investment_to_asset_ratio": null,
+      "overall_risk_level": ""
+    },
+    "recommendations": {
+      "investments": [],
+      "insurance": [],
+      "financial_planning": []
+    }
+  }
+}`;
+    }
+
+    async function askOllama(prompt) {
+      const res = await fetch(OLLAMA_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: OLLAMA_MODEL, prompt, stream: false, temperature: 0.7 })
+      });
+      if (!res.ok) throw new Error(`Ollama HTTP ${res.status}`);
+      const data = await res.json();
+      const match = data.response && data.response.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error("No valid JSON in AI response");
+      return JSON.parse(match[0]);
+    }
+
+    // Render the compact info card
+    function renderUserInfo(inputs) {
+      const el = document.getElementById("userInfo");
+      el.innerHTML = `
+        <div>Age:</div><div>${inputs.age ?? "-"}</div>
+        <div>Occupation:</div><div>${inputs.occupation ?? "-"}</div>
+        <div>Assets:</div><div>${formatINR(inputs.assets)}</div>
+        <div>Investments:</div><div>${formatINR(inputs.investments)}</div>
+        <div>Savings:</div><div>${formatINR(inputs.savings)}</div>
+        <div>Debt:</div><div>${formatINR(inputs.debt)}</div>
+        <div>Gross Income:</div><div>${formatINR(inputs.gross_monthly_income)}</div>
+        <div>Net Income:</div><div>${formatINR(inputs.net_monthly_income)}</div>
+      `;
+    }
+
+    // Render the FULL inputs section (mirrors your form)
+    function renderFullInputs(inputs) {
+      const grid = document.getElementById("fullInfoGrid");
+      grid.innerHTML = INPUT_FIELD_MAP.map(f => {
+        const val = f.money ? formatINR(inputs?.[f.key]) : (inputs?.[f.key] ?? "-");
+        return `
+          <div class="kv">
+            <label><i class="fas ${f.icon}"></i>${f.label}</label>
+            <div>${val}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderOutputs(outputs) {
+      const fh = document.getElementById("financialHealth");
+      const rec = document.getElementById("recommendations");
+
+      const r = outputs?.risk_analysis || {};
+      fh.innerHTML = `
+        <p><b>Financial Age Prediction:</b> ${outputs?.financial_age_prediction ?? "-"}</p>
+        <p><b>Financial Health:</b> ${outputs?.financial_health ?? "-"}</p>
+        <p><b>Overall Risk Level:</b> ${r?.overall_risk_level ?? "-"}</p>
+        <div class="metrics">
+          <div>Debt/Income Ratio:</div><div>${r?.debt_to_income_ratio ?? "-"}</div>
+          <div>Savings/Expense Ratio:</div><div>${r?.savings_to_expense_ratio ?? "-"}</div>
+          <div>Investment/Asset Ratio:</div><div>${r?.investment_to_asset_ratio ?? "-"}</div>
+        </div>
+      `;
+
+      const inv = (outputs?.recommendations?.investments ?? []).map(x => `<li>${x}</li>`).join("");
+      const ins = (outputs?.recommendations?.insurance ?? []).map(x => `<li>${x}</li>`).join("");
+      const fp  = (outputs?.recommendations?.financial_planning ?? []).map(x => `<li>${x}</li>`).join("");
+
+      rec.innerHTML = `
+        <b>Investments:</b><ul>${inv}</ul>
+        <b>Insurance:</b><ul>${ins}</ul>
+        <b>Financial Planning:</b><ul>${fp}</ul>
+      `;
+    }
+
+    function renderChart(inputs) {
+      const canvas = document.getElementById("expensesChart");
+      const ctx = canvas.getContext("2d");
+      const values = expenseKeys.map(k => Number(inputs?.[k] ?? 0));
+
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, "#4ca1af");
+      gradient.addColorStop(1, "#2c3e50");
+
+      if (window._expensesChart) window._expensesChart.destroy();
+
+      window._expensesChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: expenseLabels,
+          datasets: [{ label: "Monthly Expenses (₹)", data: values, backgroundColor: gradient }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { font: { size: 10 } } },
+            y: { beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function downloadJSON(inputs, outputs) {
+      const payload = { inputs, outputs, exported_at: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "financial_dashboard_export.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function runAnalysis(inputs) {
+      const fh = document.getElementById("financialHealth");
+      fh.textContent = "Analyzing with AI...";
+      try {
+        const prompt = await generatePrompt(inputs);
+        const { outputs } = await askOllama(prompt);
+        safeSetLocal(STORAGE_KEYS.outputs, JSON.stringify(outputs));
+        renderOutputs(outputs);
+      } catch (err) {
+        fh.innerHTML = `<p class="error">❌ AI error: ${err.message}</p>`;
+      }
+    }
+
+    function loadSavedOrRun(inputs) {
+      const saved = safeGetLocal(STORAGE_KEYS.outputs);
+      if (saved) {
+        try { renderOutputs(JSON.parse(saved)); return; } catch {}
+      }
+      runAnalysis(inputs);
+    }
+
+    // --- PDF generation: includes FULL inputs section first ---
+    async function downloadPDFReport() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: "pt", format: "a4" }); // 595x842
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 36;
+
+      const title = "Financial Dashboard Report";
+      const timestamp = new Date().toLocaleString();
+      doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+      doc.text(title, margin, margin + 6);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+      doc.text(`Generated: ${timestamp}`, margin, margin + 22);
+      let cursorY = margin + 40;
+
+      async function addDomAsImage(node, heading = null) {
+        if (heading) {
+          doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+          if (cursorY + 18 > pageHeight - margin) { doc.addPage(); cursorY = margin; }
+          doc.text(heading, margin, cursorY);
+          cursorY += 10;
+        }
+
+        // Use scale 2 for crispness; include CORS to render FA icons
+        const canvas = await html2canvas(node, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+        const dataUrl = canvas.toDataURL("image/png");
+        const imgMaxWidth = pageWidth - margin * 2;
+        const ratio = imgMaxWidth / canvas.width;
+        const imgHeight = canvas.height * ratio;
+
+        if (cursorY + imgHeight > pageHeight - margin) { doc.addPage(); cursorY = margin; }
+        doc.addImage(dataUrl, "PNG", margin, cursorY, imgMaxWidth, imgHeight, undefined, "FAST");
+        cursorY += imgHeight + 16;
+      }
+
+      // 1) FULL Inputs (mirrors form)
+      const fullInputsNode = document.getElementById("cardAllInputs");
+      await addDomAsImage(fullInputsNode, "All Entered Information");
+
+      // 2) Financial Health
+      const healthNode = document.getElementById("cardHealth");
+      await addDomAsImage(healthNode, " ");
+
+      // 3) Recommendations
+      const recsNode = document.getElementById("cardRecs");
+      await addDomAsImage(recsNode, " ");
+
+      // 4) Chart: use canvas directly
+      const chartCanvas = document.getElementById("expensesChart");
+      const chartUrl = chartCanvas.toDataURL("image/png");
+      const imgWidth = pageWidth - margin * 2;
+      const chartRatio = imgWidth / chartCanvas.width;
+      const chartHeight = chartCanvas.height * chartRatio;
+
+      if (cursorY + chartHeight + 18 > pageHeight - margin) { doc.addPage(); cursorY = margin; }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+      doc.text("Monthly Expenses Breakdown", margin, cursorY);
+      cursorY += 8;
+      doc.addImage(chartUrl, "PNG", margin, cursorY, imgWidth, chartHeight, undefined, "FAST");
+
+      doc.save("financial_dashboard_report.pdf");
+    }
+
+    // --- Main ---
+    async function loadDashboard() {
+      const raw = safeGetLocal(STORAGE_KEYS.inputs);
+      if (!raw) {
+        document.getElementById("userInfo").innerHTML = `<span class="error">No inputs found in localStorage. Please save your inputs first.</span>`;
+        document.getElementById("recommendations").textContent = "—";
+        return;
+      }
+
+      let inputs;
+      try { inputs = JSON.parse(raw); } catch {
+        document.getElementById("userInfo").innerHTML = `<span class="error">Inputs are corrupted in localStorage.</span>`;
+        return;
+      }
+
+      renderFullInputs(inputs);   // full, form-like list (also used for PDF)
+      renderUserInfo(inputs);     // compact card
+      renderChart(inputs);
+      loadSavedOrRun(inputs);
+
+      // Toolbar bindings
+      document.getElementById("rerunBtn").onclick = () => runAnalysis(inputs);
+      document.getElementById("downloadBtn").onclick = () => {
+        const saved = safeGetLocal(STORAGE_KEYS.outputs);
+        const outputs = saved ? JSON.parse(saved) : null;
+        downloadJSON(inputs, outputs);
+      };
+      document.getElementById("pdfBtn").onclick = downloadPDFReport;
+      document.getElementById("clearBtn").onclick = () => {
+        localStorage.removeItem(STORAGE_KEYS.outputs);
+        alert("Saved AI outputs cleared from localStorage.");
+      };
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>

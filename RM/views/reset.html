@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Reset password</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="card">
+    <h2>Reset password</h2>
+    <form method="POST" id="resetForm">
+      <input type="password" name="password" placeholder="New password" required minlength="6" />
+      <button type="submit">Set new password</button>
+    </form>
+    <p class="muted"><a href="/login">Back to login</a></p>
+
+    <script>
+      // Submit to same URL (POST /reset/:token)
+      const form = document.getElementById('resetForm');
+      form.addEventListener('submit', function(e){
+        e.preventDefault();
+        const pwd = form.password.value;
+        if (!pwd) return alert('Password required');
+        fetch(window.location.pathname, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ password: pwd })
+        }).then(r => r.text()).then(t => {
+          document.body.innerHTML = '<div class="card"><p>' + t + '</p></div>';
+        }).catch(err => alert('Error: ' + err));
+      });
+    </script>
+  </div>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Financial Info</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+</head>
+<body>
+  <nav class="topnav">
+    <div>💰 Explorer PM</div>
+    <div>
+      <form id="logoutForm" method="POST" action="/logout" style="display:inline;">
+        <button class="btn small" type="submit">Logout</button>
+      </form>
+    </div>   
+  </nav>
+
+  <main class="page">
+    <div class="card big-card">
+      <h1>📊 Your Financial Snapshot</h1>
+      <form id="financialForm">
+        <div class="grid">
+          <div class="form-group"><label>Age</label><i class="fas fa-user"></i><input name="age" required /></div>
+          <div class="form-group"><label>Occupation</label><i class="fas fa-briefcase"></i><input name="occupation" required /></div>
+          <div class="form-group"><label>Assets</label><i class="fas fa-building-columns"></i><input name="assets" required /></div>
+          <div class="form-group"><label>Investments</label><i class="fas fa-chart-line"></i><input name="investments" required /></div>
+          <div class="form-group"><label>Savings</label><i class="fas fa-piggy-bank"></i><input name="savings" required /></div>
+          <div class="form-group"><label>Debt</label><i class="fas fa-money-bill-wave"></i><input name="debt" required /></div>
+          <div class="form-group"><label>Gross Income</label><i class="fas fa-coins"></i><input name="gross_monthly_income" required /></div>
+          <div class="form-group"><label>Net Income</label><i class="fas fa-wallet"></i><input name="net_monthly_income" required /></div>
+          <div class="form-group"><label>Rent/Mortgage</label><i class="fas fa-home"></i><input name="rent_mortgage" required /></div>
+          <div class="form-group"><label>Utilities</label><i class="fas fa-bolt"></i><input name="utilities" required /></div>
+          <div class="form-group"><label>Insurance</label><i class="fas fa-shield-alt"></i><input name="insurance" required /></div>
+          <div class="form-group"><label>Car Payment</label><i class="fas fa-car"></i><input name="car_payment" required /></div>
+          <div class="form-group"><label>Debt Payments</label><i class="fas fa-credit-card"></i><input name="debt_payments" required /></div>
+          <div class="form-group"><label>Groceries</label><i class="fas fa-shopping-cart"></i><input name="groceries" required /></div>
+          <div class="form-group"><label>Clothes</label><i class="fas fa-tshirt"></i><input name="clothes" required /></div>
+          <div class="form-group"><label>Phone</label><i class="fas fa-phone"></i><input name="phone" required /></div>
+          <div class="form-group"><label>Subscriptions</label><i class="fas fa-tv"></i><input name="subscriptions" required /></div>
+          <div class="form-group"><label>Miscellaneous</label><i class="fas fa-ellipsis-h"></i><input name="miscellaneous" required /></div>
+          <div class="form-group"><label>Vacations</label><i class="fas fa-umbrella-beach"></i><input name="vacations" required /></div>
+          <div class="form-group"><label>Gifts</label><i class="fas fa-gift"></i><input name="gifts" required /></div>
+          <div class="form-group"><label>Emergency Fund</label><i class="fas fa-briefcase-medical"></i><input name="emergency_fund" required /></div>
+          <div class="form-group"><label>Dining Out</label><i class="fas fa-utensils"></i><input name="dining_out" required /></div>
+          <div class="form-group"><label>Movies</label><i class="fas fa-film"></i><input name="movies" required /></div>
+          <div class="form-group"><label>Other</label><i class="fas fa-question-circle"></i><input name="other" required /></div>
+        </div>
+
+        <button type="submit" class="btn">Go to Dashboard</button>
+      </form>
+    </div>
+  </main>
+<script>
+  document.getElementById("financialForm").addEventListener("submit", function(e) {
+    e.preventDefault();
+
+    const formData = new FormData(e.target);
+    const inputs = {};
+    formData.forEach((val, key) => {
+      inputs[key] = isNaN(val) ? val : parseFloat(val);
+    });
+
+    // Save in localStorage
+    localStorage.setItem("inputs", JSON.stringify(inputs));
+
+    // Always redirect to dashboard
+    window.location.href = "/dashboard";
+  });
+</script>
+  
+  
+</body>
+</html>
