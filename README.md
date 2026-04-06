@@ -1,4 +1,4 @@
-# RM Web Application
+# Financial Reccomendation system
 
 ## Tech Stack
 - Node.js
